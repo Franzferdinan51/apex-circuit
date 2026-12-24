@@ -963,7 +963,7 @@ function buildCars(){
       x:0, z:0, heading:0, vx:0, vz:0, speed:0, steer:0, drift:0, offroad:false,
       s:0, prevS:0, totalProgress:0, nearIdx:0, lat:0, lap:1, lapStart:0, lapClock:0, stuckT:0, lastLap:null, bestLap:null,
       chain:0, chainT:0, chainMult:1, chainActive:false, chainIdle:0, driftScore:0, skidPrevL:null, skidPrevR:null,
-      finished:false, finishTime:null, latOff: (idx%2? 2.6 : -2.6), latOffTarget: (idx%2? 2.6 : -2.6),
+      finished:false, finishTime:null, latOff: 0, latOffTarget: 0,
       targetSpeed: 0, aiThrottle:0, aiBrake:0, aiSteer:0, wheelSpin:0, bodyRoll:0, lastNear:0 };
     cars.push(car);
     // real headlight beams for the human-driven cars (spotlights aimed down the road)
@@ -980,9 +980,12 @@ function buildCars(){
     }
   });
   if(raceMode === 'sprint'){
-    // sprint: player on pole at the line, rivals staggered behind
+    // sprint: player on pole at the line, rivals staggered behind.
+    // All cars start on the centerline (lat=0). The stagger is along s only.
     placeOnTrack(cars[0], 0, 0); cars[0].prevS = cars[0].s; cars[0].totalProgress = 0; cars[0].lap = 1;
-    cars.slice(1).forEach((car, i)=>{ placeOnTrack(car, -14 - i*16, 0); car.prevS = car.s; car.totalProgress = car.s; car.lap = 1; });
+    cars.slice(1).forEach((car, i)=>{ placeOnTrack(car, -15 - i*12, 0); car.prevS = car.s; car.totalProgress = car.s; car.lap = 1; });
+    // Reset latOff to 0 for all cars — they start on the centerline
+    cars.forEach(c => { c.latOff = 0; c.latOffTarget = 0; });
   } else {
     // grid: behind start line (s=0), two per row
     cars.forEach((car, idx)=>{
@@ -1324,8 +1327,8 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
     lat = clamp(lat, -maxLat, maxLat);
   }
   // longitudinal
-  const MAX_FWD = car.isPlayer ? 62 + (up.engine || 0) * 2.5 : 70 * car.skill;
-  const accel = car.isPlayer ? 22 + (up.engine || 0) * 1.2 : 34, brakePow = 38 + (up.brakes || 0) * 4, dragK = car.isPlayer ? 0.22 : 0.12;
+  const MAX_FWD = car.isPlayer ? 62 + (up.engine || 0) * 2.5 : 74 * car.skill;
+  const accel = car.isPlayer ? 22 + (up.engine || 0) * 1.2 : 38, brakePow = 38 + (up.brakes || 0) * 4, dragK = car.isPlayer ? 0.22 : 0.10;
   // slipstream: in the clean air behind another car, less drag, more thrust
   car.slipstream = false;
   if(car.isPlayer && fwd > 12){
@@ -1412,9 +1415,15 @@ function aiDrive(car, dt){
   // racing line: aim for the apex of the next corner (normal points left, so a
   // positive heading change = left turn = apex on the +normal side)
   const dH = angDiff(headingAt(car.s + 30 + Math.abs(car.speed)*0.6), headingAt(car.s));
-  if(Math.abs(dH) > 0.12) car.latOffTarget = dH > 0 ? 3.0 : -3.0;
-  else car.latOffTarget = clamp(car.latOffTarget + (Math.random()-0.5)*0.6, -2.2, 2.2); // gentle wander on straights
-  car.latOff = lerp(car.latOff, car.latOffTarget, dt*2.2);
+  // Don't target apex for the first 5 seconds — let cars settle on the grid
+  if(raceTime < 5){
+    car.latOffTarget = 0;
+  } else if(Math.abs(dH) > 0.12){
+    car.latOffTarget = dH > 0 ? 3.0 : -3.0;
+  } else {
+    car.latOffTarget = clamp(car.latOffTarget + (Math.random()-0.5)*0.6, -2.2, 2.2); // gentle wander on straights
+  }
+  car.latOff = lerp(car.latOff, car.latOffTarget, dt*3.0); // faster ramp to apex
   // avoid the car directly ahead: shift to the other side
   let carAhead = null, gapAhead = 1e9;
   for(const o of cars){
@@ -1428,9 +1437,30 @@ function aiDrive(car, dt){
   // (steer 0.5 * 2.0 / (1+speed*0.024)), so v*(1+0.024*v) = R. A flat
   // latA model overstates grip at speed and the AI runs wide, so solve the
   // quadratic and apply a skill-scaled safety margin instead.
-  const cornerMargin = car.isPlayer ? 0.96 : 0.96 + 0.03 * car.skill; // AI edge over the player
+  // AI cornering edge: higher skill = higher margin = faster corner speeds.
+  // Player (autopilot) gets 0.96, AI get 1.0-1.08 based on skill.
+  // AI cornering: all cars start conservative (0.96 like the player).
+  // AI gradually increase margin based on how clean they've been driving.
+  // This prevents the "run wide on first corner" problem.
+  let cornerMargin = 0.96;
+  if(!car.isPlayer){
+    // Start conservative for the first 10 seconds, then ramp up based on
+    // how clean the AI has been driving.
+    car._cleanTime = (car._cleanTime || 0) + dt;
+    car._offTime = (car._offTime || 0) + (car.offroad ? dt : 0);
+    if(raceTime < 10){
+      cornerMargin = 0.90; // very conservative at race start
+    } else {
+      const cleanRatio = car._cleanTime > 5 ? 1 - (car._offTime / car._cleanTime) : 0.5;
+      cornerMargin = 0.96 + 0.04 * cleanRatio * ((car.skill - 1.0) / 0.1 + 0.5);
+      cornerMargin = Math.min(1.0, cornerMargin);
+    }
+  }
   let vc = Infinity, dCorner = Infinity;
-  for(let d = 4; d <= 130; d += 3){
+  // Scan further ahead at race start so AI brake early for the first corner
+  const scanDist = raceTime < 10 ? 200 : 130;
+  const scanStep = raceTime < 10 ? 2 : 3;
+  for(let d = 4; d <= scanDist; d += scanStep){
     const idx = Math.floor(((car.s + d) % TRACK_LEN) / SEG) % N;
     const v = (-1 + Math.sqrt(1 + 0.096 * radiusProfile[idx])) / 0.048 * cornerMargin;
     if(v < car.speed){ vc = v; dCorner = d; break; }
@@ -1440,7 +1470,7 @@ function aiDrive(car, dt){
   // until the target vector has a positive forward component)
   const fwdX = Math.sin(car.heading), fwdZ = Math.cos(car.heading);
   const offLine = Math.abs(car.lat) > 5.5 || car.offroad;
-  let look = offLine ? 10 : (braking ? Math.max(8, vc*0.35) : Math.max(8, Math.abs(car.speed)*0.35)), target = null, n = null, targetLat = car.latOff;
+  let look = offLine ? 8 : (braking ? Math.max(8, vc*0.35) : Math.max(8, Math.abs(car.speed)*0.35)), target = null, n = null, targetLat = car.latOff;
   if(offLine) targetLat = 0; // off-line: rejoin the centre (short lookahead pulls it in)
   else if(!braking && carAhead && gapAhead < 12) targetLat = carAhead.latOff > 0 ? -2.2 : 2.2; // pass on the outside, straights only
   for(const tryLook of [look, look*0.6, look*0.3, 4]){
@@ -1455,7 +1485,16 @@ function aiDrive(car, dt){
   let desired = Math.atan2(target.x - car.x, target.z - car.z);
   // never aim more than ~69 deg off the track tangent (prevents facing the wall)
   desired = headingAt(car.s) + clamp(angDiff(desired, headingAt(car.s)), -1.2, 1.2);
-  const steerInput = clamp(angDiff(desired, car.heading) * (offLine ? 3.0 : 2.2), -1, 1);
+  // Steering: proportional gain with damping. Off-line cars need stronger
+  // correction but not so strong they oscillate. Use a lower gain and add
+  // lateral velocity damping.
+  const steerGain = offLine ? 2.5 : 2.2;
+  let steerInput = clamp(angDiff(desired, car.heading) * steerGain, -1, 1);
+  // Damping: if the car is sliding sideways, counter-steer slightly
+  if(offLine && Math.abs(car.drift) > 1.0){
+    steerInput -= Math.sign(car.drift) * 0.3;
+    steerInput = clamp(steerInput, -1, 1);
+  }
   // --- speed control: physics-based cornering ---
   // Brake just in time for the corner found by the scan above (braking-
   // distance model) instead of braking 1 s early for every bend.
@@ -1463,14 +1502,24 @@ function aiDrive(car, dt){
   let ts = 68 * car.skill; // straight-line target
   const player = cars[0];
   const gapToPlayer = car.totalProgress - player.totalProgress;
+  // Start-of-race caution: AI ease into the first corner instead of
+  // accelerating flat out from the grid. After 200m they're at full pace.
+  if(raceTime < 8){
+    ts = Math.min(ts, 30 * car.skill); // hard cap for first 8 seconds
+  } else if(raceTime < 15){
+    ts = Math.min(ts, 40 * car.skill); // moderate cap for next 7 seconds
+  }
   if(gapToPlayer < -30) ts *= 1.08 + Math.min(0.12, (-gapToPlayer - 30) / 2500); // catch up
   else if(gapToPlayer > 30) ts *= Math.max(0.92, 0.98 - (gapToPlayer - 30) / 4000); // gentle hold-back when ahead of player
-  if(Math.abs(car.lat) > 5.5) ts = Math.min(ts, 24); // slow down to rejoin
-  if(car.offroad) ts = Math.min(ts, 24);
+  // offroad recovery: slow down and steer back to center aggressively
+  if(Math.abs(car.lat) > 5.5) ts = Math.min(ts, 20); // slower to rejoin safely
+  if(car.offroad) ts = Math.min(ts, 18);
   if(carAhead && gapAhead < 6) ts = Math.min(ts, Math.max(10, carAhead.speed * 1.02)); // only match speed when bumper-to-bumper
   if(braking){
-    const dNeed = Math.max(0, (car.speed*car.speed - vc*vc) / (2*34)); // braking distance (real brakePow ~38, keep a little margin)
-    if(dCorner < dNeed + 2){ // inside the braking window: regulate speed to vc (brake if fast, lift-and-hold if slow)
+    // AI brake later and harder: use actual brakePow (38) not conservative 34,
+    // and reduce the safety margin from +2 to +1
+    const dNeed = Math.max(0, (car.speed*car.speed - vc*vc) / (2*38));
+    if(dCorner < dNeed + 1){ // inside the braking window: regulate speed to vc (brake if fast, lift-and-hold if slow)
       car.targetSpeed = vc;
       if(car.speed > vc){ car.aiThrottle = 0; car.aiBrake = clamp((car.speed - vc) * 0.35, 0, 1); }
       else { car.aiThrottle = clamp((vc - car.speed) * 0.2, 0, 1); car.aiBrake = 0; }
@@ -1485,7 +1534,8 @@ function aiDrive(car, dt){
     car.aiBrake = 0;
   }
   // off the racing line: brake actively to regain grip margin for the rejoin
-  if(offLine && car.speed > 24) car.aiBrake = Math.max(car.aiBrake, clamp((car.speed - 24) * 0.35, 0, 1));
+  // but only if going fast — at low speed just steer back
+  if(offLine && car.speed > 18) car.aiBrake = Math.max(car.aiBrake, clamp((car.speed - 18) * 0.4, 0, 1));
   // stuck recovery: if an AI car is throttling but not moving, put it back on
   // the centreline rather than letting it wedge against a barrier
   if(car.speed < 2 && car.aiThrottle && !car.finished) car.stuckT += dt;
