@@ -902,7 +902,7 @@ function makeCarMesh(modelIdx, paintHex){
     const t = new THREE.Mesh(lightGeo, tailMat); t.position.set(s*0.72, 0.55, -size.z/2 + 0.02); root.add(t);
   });
   let steerWheel = null;
-  root.traverse(o=>{ if(o.isMesh && o.name === 'Steering_Wheel') steerWheel = o; });
+  root.traverse(o=>{ if(o.isMesh && o.name.startsWith('Steering_Wheel')) steerWheel = o; });
   return { group: root, wheels, frontWheels, headMat, tailMat, steerWheel };
 }
 
@@ -972,6 +972,14 @@ function buildCars(){
       placeOnTrack(car, s, side*2.9);
       car.prevS = car.s; car.totalProgress = s; car.lap = 1;
     });
+  }
+  // cockpit FPV: driver-head position in mesh-local coords, just behind and
+  // above the steering wheel (generic fallback if no wheel mesh found)
+  for(const car of cars){
+    car.mesh.updateMatrixWorld(true);
+    let head = new THREE.Vector3(0.35, 1.0, 0.7);
+    car.mesh.traverse(o=>{ if(o.isMesh && o.name.startsWith('Steering_Wheel')){ const p = new THREE.Vector3(); o.getWorldPosition(p); head = car.mesh.worldToLocal(p).add(new THREE.Vector3(0, 0.28, -0.20)); } });
+    car.headLocal = head;
   }
 }
 function placeOnTrack(car, s, lat){
@@ -1587,10 +1595,10 @@ function updateCameraFor(car, dt, cam){
     desired.y = 8;
     look = new THREE.Vector3(car.x + fwd.x*6, 0.6, car.z + fwd.z*6);
     cam.position.lerp(desired, 1 - Math.pow(0.001, dt));
-  } else if(camMode === 3){ // cockpit cam: driver-head position
-    desired = new THREE.Vector3(car.x + fwd.x*0.4, 1.15, car.z + fwd.z*0.4);
-    look = new THREE.Vector3(car.x + fwd.x*30, 0.8, car.z + fwd.z*30);
-    cam.position.lerp(desired, 1 - Math.pow(0.00001, dt));
+  } else if(camMode === 3){ // cockpit FPV: rigidly attached at the driver head
+    car.mesh.updateMatrixWorld();
+    cam.position.copy(car.mesh.localToWorld((car.headLocal || new THREE.Vector3(0.35, 1.0, 0.7)).clone()));
+    look = new THREE.Vector3(cam.position.x + fwd.x*8, cam.position.y - 3.6, cam.position.z + fwd.z*8);
   } else { // chase
     desired = new THREE.Vector3().addVectors(new THREE.Vector3(car.x,0,car.z), fwd.clone().multiplyScalar(-10));
     desired.y = 3.8;
