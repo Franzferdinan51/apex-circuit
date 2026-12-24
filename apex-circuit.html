@@ -934,7 +934,7 @@ function buildCars(){
   }
   if(numAI > 0){
     for(let i=0;i<numAI;i++) defs.push({ name: DRIVER_NAMES[i+1], modelIdx: npcModels[(twoPlayer ? i+1 : i) % npcModels.length], isPlayer:false,
-      skill: (raceMode === 'duel' ? 1.0 : 0.98 + i*0.012) * diffMult, aggression: 0.3 + Math.random()*0.5 });
+      skill: (raceMode === 'duel' ? 1.0 : 1.04 + i*0.015) * diffMult, aggression: 0.3 + Math.random()*0.5 });
   }
   defs.forEach((d, idx)=>{
     const built = makeCarMesh(d.modelIdx, d.isPlayer ? selectedPaint : null);
@@ -1260,8 +1260,8 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
     lat = clamp(lat, -maxLat, maxLat);
   }
   // longitudinal
-  const MAX_FWD = car.isPlayer ? 62 + (up.engine || 0) * 2.5 : 62 * car.skill;
-  const accel = 22 + (up.engine || 0) * 1.2, brakePow = 38 + (up.brakes || 0) * 4, dragK = 0.22;
+  const MAX_FWD = car.isPlayer ? 62 + (up.engine || 0) * 2.5 : 66 * car.skill;
+  const accel = car.isPlayer ? 22 + (up.engine || 0) * 1.2 : 30, brakePow = 38 + (up.brakes || 0) * 4, dragK = car.isPlayer ? 0.22 : 0.15;
   // slipstream: in the clean air behind another car, less drag, more thrust
   car.slipstream = false;
   if(car.isPlayer && fwd > 12){
@@ -1278,7 +1278,7 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
   if(handbrake) fwd -= fwd * 0.18 * dt; // gentler so drifts hold speed
   // off-road drag
   if(car.offroad) fwd -= fwd * 0.5 * dt; // grass slows you, but doesn't kill the run
-  fwd = clamp(fwd, -10, 64);
+  fwd = clamp(fwd, -10, 70);
   car.vx = fx*fwd + rx*lat;
   car.vz = fz*fwd + rz*lat;
   car.x += car.vx * dt; car.z += car.vz * dt;
@@ -1389,12 +1389,12 @@ function aiDrive(car, dt){
   const steerInput = clamp(angDiff(desired, car.heading) * (offLine ? 3.0 : 2.2), -1, 1);
   // target speed from curvature (look further ahead at speed) + rubber banding
   const curv = curvatureAhead(car, 22 + Math.abs(car.speed)*0.55);
-  let ts = 64 * car.skill * (1 - clamp(curv*0.88, 0, 0.55));
+  let ts = 68 * car.skill * (1 - clamp(curv*0.75, 0, 0.45));
   if(Math.abs(car.lat) > 5.5) ts = Math.min(ts, 22); // slow down to rejoin
   const player = cars[0];
   const gapToPlayer = car.totalProgress - player.totalProgress;
   if(gapToPlayer < -30) ts *= 1.08 + Math.min(0.10, (-gapToPlayer - 30) / 2500); // catch up
-  else if(gapToPlayer > 30) ts *= Math.max(0.94, 0.96 - (gapToPlayer - 30) / 8000); // hold back (lightly)
+  else if(gapToPlayer > 30) ts *= Math.max(0.80, 0.96 - (gapToPlayer - 30) / 3000); // hold back when ahead of player
   if(carAhead && gapAhead < 12) ts = Math.min(ts, Math.max(8, carAhead.speed * 0.92));
   if(car.offroad) ts = Math.min(ts, 20);
   car.targetSpeed = ts;
