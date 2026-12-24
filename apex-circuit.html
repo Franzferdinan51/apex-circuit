@@ -268,15 +268,15 @@ renderer.domElement.className = 'game-canvas';
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x9fc4e8, 220, 520);
+scene.fog = new THREE.Fog(0x9fc4e8, 320, 950);
 // studio environment reflections for realistic PBR paint / chrome
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 }
-const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.1, 1200);
+const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.1, 2500);
 camera.position.set(0, 6, -30);
-const camera2 = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.1, 1200);
+const camera2 = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.1, 2500);
 camera2.position.set(0, 6, -30);
 
 addEventListener('resize', () => {
@@ -302,7 +302,7 @@ let sunSprite = null;
 // ---------- sky dome (gradient shader) ----------
 let skyMat;
 {
-  const skyGeo = new THREE.SphereGeometry(600, 32, 16);
+  const skyGeo = new THREE.SphereGeometry(1700, 32, 16);
   skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite:false, fog:false,
     uniforms: { top:{value:new THREE.Color(0x2f6fd0)}, mid:{value:new THREE.Color(0x8ec2ee)}, bot:{value:new THREE.Color(0xe8f2ff)} },
@@ -380,15 +380,14 @@ function billboardTex(text, bg, fg){
 // ---------- TRACKS ----------
 const ROAD_HALF = 7, CURB_W = 1.3;
 const TRACKS = [
-  { id:'apex', name:'Apex Circuit', desc:'The home circuit — fast sweepers and a technical infield.',
-    pts: [[0,-185],[95,-168],[162,-105],[192,-25],[152,42],[172,112],[122,172],[42,192],[-42,172],[-112,152],[-172,92],[-192,8],[-152,-62],[-92,-122],[-42,-162]] },
-  { id:'ridge', name:'Sunset Ridge', desc:'Tight, twisty mountain circuit — braking points and hairpins.',
-    pts: [[0,-120],[70,-110],[120,-70],[135,-10],[110,45],[125,100],[80,135],[10,145],[-60,130],[-110,85],[-125,10],[-95,-55],[-50,-105],[-20,-135]] },
-  { id:'coastal', name:'Coastal Grand Prix', desc:'Big, fast, flowing — long straights and high-speed corners.',
-    // scaled x0.8 so the spline stays inside the mountain ring (R_IN 365)
-    pts: [[0,-176],[112,-160],[192,-112],[240,-32],[224,64],[272,136],[176,208],[48,224],[-96,200],[-192,144],[-240,48],[-208,-64],[-128,-136],[-56,-184]] },
-  { id:'city', name:'Night City', desc:'Neon-lit downtown street circuit — streetlights, tight corners, night racing.', city:true,
-    pts: [[0,-160],[120,-140],[180,-60],[150,40],[170,120],[90,170],[-20,160],[-120,140],[-170,60],[-140,-40],[-80,-120],[-40,-160]] },
+  { id:'apex', name:'Apex Circuit', desc:'The home circuit — ~5.5 km: long main straight, fast sweepers and a technical infield.',
+    pts: [[-520,470],[-280,492],[0,500],[280,492],[500,460],[590,340],[630,150],[600,-40],[510,-210],[360,-320],[160,-385],[-60,-370],[-260,-320],[-430,-220],[-540,-70],[-560,110],[-500,260],[-380,280],[-260,295],[-140,310],[-30,320],[90,330],[220,340],[340,345],[440,355],[475,370],[492,390],[485,405],[430,410],[320,405],[200,395],[80,390],[-40,385],[-160,370],[-280,355],[-400,340],[-480,330],[-535,385]] },
+  { id:'ridge', name:'Sunset Ridge', desc:'Tight, twisty mountain circuit — ~5.0 km of braking points, hairpins and esses.',
+    pts: [[-440,430],[-200,455],[60,465],[320,445],[500,390],[575,250],[540,90],[460,-30],[520,-150],[420,-270],[260,-350],[80,-330],[-40,-270],[-30,-150],[-130,-50],[-250,-130],[-370,-110],[-460,10],[-430,140],[-350,170],[-250,195],[-150,215],[-50,230],[60,240],[170,250],[280,260],[380,270],[420,285],[445,305],[435,330],[380,330],[280,320],[180,305],[80,295],[-20,290],[-120,295],[-220,305],[-320,320],[-400,335],[-465,365]] },
+  { id:'coastal', name:'Coastal Grand Prix', desc:'Big, fast, flowing — ~4.1 km of long straights and high-speed sweepers.',
+    pts: [[-640,470],[-320,520],[80,545],[420,525],[650,420],[730,190],[690,-50],[540,-250],[420,-320],[320,-390],[140,-380],[60,-450],[-260,-430],[-500,-330],[-660,-120],[-620,130],[-640,270],[-640,380]] },
+  { id:'city', name:'Night City', desc:'Neon-lit downtown street circuit — ~3.3 km, tight 90° corners and a flowing chicane, night racing.', city:true,
+    pts: [[-500,450],[-200,470],[120,470],[400,450],[540,320],[550,90],[500,-100],[400,-230],[300,-255],[200,-230],[280,-150],[200,-110],[120,-180],[-140,-200],[-260,-80],[-340,40],[-360,200],[-420,330],[-450,390],[-490,430]] },
 ];
 const N = 600;
 let curve, samples, tangents, normals, SEG, TRACK_LEN;
@@ -479,7 +478,7 @@ function buildRoad(){
 }
 // ground — real grass texture, true-scale tiling
 {
-  const g = new THREE.Mesh(new THREE.PlaneGeometry(1200,1200), grassMat);
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(3200,3200), grassMat);
   g.rotation.x = -Math.PI/2; g.position.y = -0.05; g.receiveShadow = true; scene.add(g);
 }
 // distant mountains: procedural jagged heightfield ring, real rock PBR texture
@@ -492,7 +491,7 @@ function buildRoad(){
   // seamless integer-frequency ridge noise around the ring
   const ridge = th => 0.55*Math.sin(th*3 + P[0]) + 0.3*Math.sin(th*7 + P[1]) + 0.15*Math.sin(th*13 + P[2]);
   const detail = (th, r) => 0.6*Math.sin(th*23 + P[3] + r*0.05) + 0.4*Math.sin(th*41 + P[4] - r*0.11);
-  const SEG = 128, RINGS = 22, R_IN = 365, R_OUT = 600;
+  const SEG = 128, RINGS = 22, R_IN = 900, R_OUT = 1400;
   const positions = [], uvs = [], indices = [];
   for(let ri=0; ri<=RINGS; ri++){
     const r = R_IN + (R_OUT - R_IN) * ri/RINGS;
@@ -501,7 +500,7 @@ function buildRoad(){
     const profS = prof*prof*(3 - 2*prof); // smoothstep rise, then fall to the ground
     for(let si=0; si<=SEG; si++){
       const th = si/SEG * Math.PI*2;
-      const h = profS * (26 + 78*(0.5 + 0.5*ridge(th))) + 3*detail(th, r);
+      const h = profS * (42 + 125*(0.5 + 0.5*ridge(th))) + 5*detail(th, r);
       positions.push(Math.cos(th)*r, Math.max(0, h), Math.sin(th)*r);
       uvs.push(th/(Math.PI*2)*10, r/55);
     }
@@ -530,13 +529,15 @@ const clouds = [];
       const s = new THREE.Mesh(new THREE.SphereGeometry(6+Math.random()*7, 10, 8), cm);
       s.position.set(j*9 - puffs*4, Math.random()*2, Math.random()*6-3); s.scale.y = 0.55; cl.add(s);
     }
-    cl.position.set(Math.random()*500-250, 60+Math.random()*40, Math.random()*500-250);
+    cl.position.set(Math.random()*1700-850, 60+Math.random()*40, Math.random()*1700-850);
     scene.add(cl); clouds.push(cl);
   }
 }
 function distToTrack(x,z){
   let best = 1e9;
-  for(let i=0;i<N;i+=4){ const dx=x-samples[i].x, dz=z-samples[i].z; const d=dx*dx+dz*dz; if(d<best) best=d; }
+  // every sample: with SEG ~9 m on the big tracks, sampling every 4th left
+  // 35 m gaps and scenery could land on the road between sampled points
+  for(let i=0;i<N;i++){ const dx=x-samples[i].x, dz=z-samples[i].z; const d=dx*dx+dz*dz; if(d<best) best=d; }
   return Math.sqrt(best);
 }
 // real scenery: Vinish.Dev tree / plant / boulder models (CC BY 4.0), +Y up, real scale
@@ -595,7 +596,7 @@ function placeScenery(){
       const x = p.x + n.x*side*d + (Math.random()-0.5)*3;
       const z = p.z + n.z*side*d + (Math.random()-0.5)*3;
       if(distToTrack(x, z) < 9.8) continue; // keep clear of road, curb and barriers
-      if(Math.hypot(x, z) > 355) continue; // keep scenery inside the mountain ring (R_IN 365)
+      if(Math.hypot(x, z) > 860) continue; // keep scenery inside the mountain ring (R_IN 900)
       const c = root.clone(true);
       c.position.set(x, 0, z);
       c.rotation.y = Math.random()*Math.PI*2;
@@ -605,7 +606,8 @@ function placeScenery(){
       return;
     }
   };
-  for(let i=0; i<80 && treePool.length; i++) place(treePool[Math.floor(Math.random()*treePool.length)].root, 13, 65, [0.7, 1.1]);
+  const treeCount = Math.min(260, Math.round(TRACK_LEN/16));
+  for(let i=0; i<treeCount && treePool.length; i++) place(treePool[Math.floor(Math.random()*treePool.length)].root, 13, 65, [0.7, 1.1]);
   for(const { def, root } of sceneryRoots){
     if(def.kind === 'tree') continue;
     for(let i=0; i<(def.count||0); i++) place(root, def.minD||11, def.maxD||45, def.scale||[0.8,1.3]);
@@ -626,11 +628,11 @@ function buildProps(){
   const geo = new THREE.BoxGeometry(2.6, 0.85, 0.55);
   const mat = new THREE.MeshStandardMaterial({ color:0xb9bec4, roughness:0.85 });
   const matRed = new THREE.MeshStandardMaterial({ color:0xc73b32, roughness:0.85 });
-  const perSide = Math.floor(N/6);
+  const perSide = Math.max(60, Math.round(TRACK_LEN/12)); // ~12 m spacing, any track length
   const inst = new THREE.InstancedMesh(geo, mat, perSide*2);
   const dummy = new THREE.Object3D(); let k=0;
   for(let i=0;i<perSide;i++){
-    const s = i*6*SEG;
+    const s = i*(TRACK_LEN/perSide);
     for(const side of [-1,1]){
       const p = pointAt(s), n = normalAt(s);
       dummy.position.set(p.x + n.x*side*(ROAD_HALF+2.6), 0.42, p.z + n.z*side*(ROAD_HALF+2.6));
@@ -917,7 +919,7 @@ const PAINTS = [
 const cars = [];
 const CAR_COLORS = ['#ffcf3d', '#ff5b4d', '#4da6ff', '#39d353', '#ff5ba8', '#b06bff', '#ffffff'];
 let twoPlayer = false;
-const DIFF_MULT = { rookie:0.78, pro:1.0, legend:1.12 };
+const DIFF_MULT = { rookie:0.85, pro:1.0, legend:1.16 };
 function buildCars(){
   if(!modelsReady || !modelRoots) return;
   // clear old
@@ -932,7 +934,7 @@ function buildCars(){
   }
   if(numAI > 0){
     for(let i=0;i<numAI;i++) defs.push({ name: DRIVER_NAMES[i+1], modelIdx: npcModels[(twoPlayer ? i+1 : i) % npcModels.length], isPlayer:false,
-      skill: (raceMode === 'duel' ? 1.0 : 0.88 + i*0.028) * diffMult, aggression: 0.3 + Math.random()*0.5 });
+      skill: (raceMode === 'duel' ? 1.0 : 0.98 + i*0.012) * diffMult, aggression: 0.3 + Math.random()*0.5 });
   }
   defs.forEach((d, idx)=>{
     const built = makeCarMesh(d.modelIdx, d.isPlayer ? selectedPaint : null);
@@ -1153,7 +1155,10 @@ function nearestOnTrack(car){
       if(d < bestD){ bestD = d; bestI = k; }
     }
   };
-  scan(car.nearIdx - 24, car.nearIdx + 24);
+  // Tight window only: a wide window lets the tracker snap to the OTHER leg
+  // of a hairpin (adjacent in s, metres apart in space) and the AI drives itself
+  // in circles. The car moves ~1 m/frame, so ±8 samples is ample.
+  scan(car.nearIdx - 8, car.nearIdx + 8);
   if(bestD > 900) scan(0, N);
   car.nearIdx = bestI;
   const p = samples[bestI], t = tangents[bestI], n = normals[bestI];
@@ -1166,6 +1171,7 @@ function updateProgress(car, dt){
   let d = car.s - car.prevS;
   if(d < -TRACK_LEN/2) d += TRACK_LEN;
   else if(d > TRACK_LEN/2) d -= TRACK_LEN;
+  if(Math.abs(d) > 30) d = 0; // tracking glitch guard: >30 m in one frame is physically impossible
   car.prevS = car.s;
   car.totalProgress += d;
   // lap crossing (forward through s=0)
@@ -1348,9 +1354,12 @@ function curvatureAhead(car, dist){
   return maxDev;
 }
 function aiDrive(car, dt){
-  // slowly wander lateral offset (overtake / racing line)
-  car.latOffTarget = clamp(car.latOffTarget + (Math.random()-0.5)*1.0, -3.2, 3.2);
-  car.latOff = lerp(car.latOff, car.latOffTarget, dt*0.25);
+  // racing line: aim for the apex of the next corner (normal points left, so a
+  // positive heading change = left turn = apex on the +normal side)
+  const dH = angDiff(headingAt(car.s + 22 + Math.abs(car.speed)*0.55), headingAt(car.s));
+  if(Math.abs(dH) > 0.12) car.latOffTarget = dH > 0 ? 3.0 : -3.0;
+  else car.latOffTarget = clamp(car.latOffTarget + (Math.random()-0.5)*0.6, -3.2, 3.2); // gentle wander on straights
+  car.latOff = lerp(car.latOff, car.latOffTarget, dt*0.35);
   // avoid the car directly ahead: shift to the other side
   let carAhead = null, gapAhead = 1e9;
   for(const o of cars){
@@ -1379,13 +1388,13 @@ function aiDrive(car, dt){
   desired = headingAt(car.s) + clamp(angDiff(desired, headingAt(car.s)), -1.2, 1.2);
   const steerInput = clamp(angDiff(desired, car.heading) * (offLine ? 3.0 : 2.2), -1, 1);
   // target speed from curvature (look further ahead at speed) + rubber banding
-  const curv = curvatureAhead(car, 30 + Math.abs(car.speed)*0.8);
-  let ts = 58 * car.skill * (1 - clamp(curv*1.15, 0, 0.72));
+  const curv = curvatureAhead(car, 22 + Math.abs(car.speed)*0.55);
+  let ts = 64 * car.skill * (1 - clamp(curv*0.88, 0, 0.55));
   if(Math.abs(car.lat) > 5.5) ts = Math.min(ts, 22); // slow down to rejoin
   const player = cars[0];
   const gapToPlayer = car.totalProgress - player.totalProgress;
-  if(gapToPlayer < -30) ts *= 1.10 + Math.min(0.14, (-gapToPlayer - 30) / 2500); // catch up
-  else if(gapToPlayer > 30) ts *= Math.max(0.86, 0.94 - (gapToPlayer - 30) / 5000); // hold back
+  if(gapToPlayer < -30) ts *= 1.08 + Math.min(0.10, (-gapToPlayer - 30) / 2500); // catch up
+  else if(gapToPlayer > 30) ts *= Math.max(0.94, 0.96 - (gapToPlayer - 30) / 8000); // hold back (lightly)
   if(carAhead && gapAhead < 12) ts = Math.min(ts, Math.max(8, carAhead.speed * 0.92));
   if(car.offroad) ts = Math.min(ts, 20);
   car.targetSpeed = ts;
@@ -1730,10 +1739,18 @@ function showResults(){
   career.races++;
   if(sorted[0] === player) career.wins++;
   if(player && player.bestLap && (career.bestLap == null || player.bestLap < career.bestLap)) career.bestLap = player.bestLap;
-  // money: position prize + drift bonus
+  // money: position prize + per-lap bonus + drift bonus (generous payouts);
+  // a DNF still earns a small participation prize instead of nothing
   const playerPos = sorted.indexOf(player);
-  let earned = 0;
-  if(player && player.finished) earned = (CHAMP_POINTS[playerPos] || 0) * 200 + Math.round((player.driftScore || 0) / 10);
+  let earned = 0, prize = 0, lapBonus = 0, driftBonus = 0;
+  if(player && player.finished){
+    prize = (CHAMP_POINTS[playerPos] || 0) * 400;
+    lapBonus = Math.max(0, player.lap - 1) * 150;
+    driftBonus = Math.round((player.driftScore || 0) / 5);
+    earned = prize + lapBonus + driftBonus;
+  } else if(player){
+    earned = 500; // DNF participation prize
+  }
   career.money = (career.money || 0) + earned;
   saveCareer(); refreshPicks();
   if(raceMode === 'championship'){
@@ -1751,7 +1768,9 @@ function showResults(){
     return;
   }
   $('finishTitle').textContent = (sorted[0]===player ? '🏆 YOU WIN!' : 'FINISH — P' + (sorted.indexOf(player)+1));
-  $('finishSub').textContent = `Race time ${fmtTime(player.finishTime ?? raceTime)} • Best lap ${fmtTime(player.bestLap)} • ${lapsToWin} laps • Earned $${earned.toLocaleString()}`;
+  $('finishSub').textContent = player.finished
+    ? `Race time ${fmtTime(player.finishTime ?? raceTime)} • Best lap ${fmtTime(player.bestLap)} • ${lapsToWin} laps • Earned $${earned.toLocaleString()} (prize $${prize.toLocaleString()} + laps $${lapBonus.toLocaleString()} + drift $${driftBonus.toLocaleString()})`
+    : `DNF — Earned $${earned.toLocaleString()} (participation)`;
   $('resultsBody').innerHTML = sorted.map((c,i)=>{
     const status = c.eliminated ? '💀 ELIMINATED' : c.finished ? fmtTime(c.finishTime) : `DNF — ${Math.max(1,Math.min(lapsToWin, Math.floor(c.totalProgress/TRACK_LEN)+1))} lap(s)`;
     return `<tr class="${c.isPlayer?'me':''}"><td>${i+1}</td><td>${c.name}</td><td>${status}</td></tr>`;
@@ -1938,7 +1957,7 @@ function animate(){
   elapsed += dt;
 
   // ambient motion always (menu backdrop)
-  clouds.forEach((c,i)=>{ c.position.x += dt*(1.2+i*0.12); if(c.position.x > 320) c.position.x = -320; });
+  clouds.forEach((c,i)=>{ c.position.x += dt*(1.2+i*0.12); if(c.position.x > 850) c.position.x = -850; });
   // keep the sun disc in the sky along the current sun direction
   if(sunSprite && player) sunSprite.position.set(player.x + sunDirVec.x*420, sunDirVec.y*420, player.z + sunDirVec.z*420);
   if(raceState === 'countdown'){
@@ -2139,6 +2158,7 @@ window.__game = {
   setTimeOfDay, setWeather, togglePhoto, toggleMute,
   get muted(){ return muted; },
   unlockAll(){ career.wins = 99; career.races = 99; saveCareer(); refreshPicks(); },
+  get trackLen(){ return TRACK_LEN; },
   get renderer(){ return renderer; },
   get camera(){ return camera; },
   // render one frame synchronously and return it as a JPEG data URL (video capture)
