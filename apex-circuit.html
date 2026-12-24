@@ -88,6 +88,9 @@
   #tLeft { left:18px; bottom:96px; } #tRight { left:106px; bottom:96px; }
   #tGas { right:18px; bottom:170px; } #tBrake { right:18px; bottom:88px; }
   #errBox { position:fixed; left:50%; top:70px; transform:translateX(-50%); z-index:50; background:#5a1210; border:1px solid #ff6b5e; color:#ffe9e7; padding:10px 16px; border-radius:10px; display:none; font-size:13px; max-width:90%; }
+  /* speed lines overlay for high-speed sensation */
+  #speedLines { position:fixed; inset:0; pointer-events:none; z-index:5; opacity:0; transition:opacity .3s; background:radial-gradient(ellipse at center, transparent 40%, rgba(255,255,255,.08) 70%, rgba(255,255,255,.15) 100%); }
+  #speedLines.on { opacity:1; }
   #fpsTag { position:fixed; right:14px; bottom:8px; z-index:9; font-size:11px; opacity:.6; font-variant-numeric:tabular-nums; }
   #chainPanel { position:absolute; left:50%; top:110px; transform:translateX(-50%); text-align:center; pointer-events:none; opacity:0; transition:opacity .3s; text-shadow:0 2px 6px rgba(0,0,0,.8); }
   #chainPanel.on { opacity:1; }
@@ -137,6 +140,7 @@
 </head>
 <body>
 <div id="app"></div>
+<div id="speedLines"></div>
 
 <div id="hud">
   <div id="posPanel" class="panel"><div class="big" id="posNum">6<span style="font-size:22px;opacity:.7">/6</span></div><div class="sub">Position</div></div>
@@ -1396,7 +1400,10 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
     w.group.quaternion.setFromEuler(new THREE.Euler(car.wheelSpin, w.isFront ? car.steer * 0.9 : 0, 0, 'YXZ'));
   if(car.steerWheel) car.steerWheel.rotation.x = -car.steer * 2.2; // cockpit cam steering wheel
   // smoke when sliding (drift) or offroad at speed (spawn behind the car)
+  // also spawn smoke on hard cornering (high lateral G) for visual feedback
   if(Math.abs(lat) > 2.2 && Math.abs(fwd) > 10) spawnParticle(car.x - fx*1.7, car.z - fz*1.7, car.offroad, car.vx*0.15, car.vz*0.15);
+  else if(Math.abs(lat) > 1.5 && Math.abs(fwd) > 15 && Math.random() < 0.4)
+    spawnParticle(car.x - fx*1.5, car.z - fz*1.5, false, car.vx*0.1, car.vz*0.1);
   else if(car.offroad && Math.abs(fwd) > 18 && Math.random() < 0.3) spawnParticle(car.x - fx*1.4, car.z - fz*1.4, true, 0, 0);
 }
 
@@ -1815,6 +1822,7 @@ function updateGhost(dt){
 }
 function startRace(){
   if(!modelsReady) return;
+  $('speedLines').classList.remove('on');
   if(raceMode === 'championship'){
     if(!champ.active){ champ = { active:true, round:0, points:{} }; buildTrack(champRounds[0].track); }
     lapsToWin = champRounds[champ.round].laps;
@@ -2223,6 +2231,8 @@ function animate(){
         }
         $('speedNum').textContent = Math.round(Math.abs(player.speed)*3.6);
         $('gearNum').textContent = Math.abs(player.speed) < 0.5 ? 'N' : (clamp(Math.floor(Math.abs(player.speed) / 10.3) + 1, 1, 6));
+        // speed lines overlay kicks in above 120 km/h
+        $('speedLines').classList.toggle('on', Math.abs(player.speed) > 33 && raceState === 'racing');
         $('slipTag').classList.toggle('on', !!(player.slipstream && raceState === 'racing'));
         $('lapNum').textContent = `LAP ${Math.min(player.lap, lapsToWin)}/${lapsToWin}`;
         $('lapTimeSub').textContent = 'LAP ' + fmtTime(raceTime - player.lapClock);
