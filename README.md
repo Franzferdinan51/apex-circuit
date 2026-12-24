@@ -7,7 +7,7 @@ day/night lighting and a full career mode with car upgrades.
 
 ![Apex Circuit — chase cam on the main straight](assets/demo-apex.jpg)
 
-> **Play it now:** http://100.68.208.113:8417/apex-circuit.html
+> 
 
 ## ▶️ Run it yourself
 
