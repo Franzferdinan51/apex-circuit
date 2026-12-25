@@ -128,6 +128,7 @@
   #driftTimer { position:absolute; top:110px; right:16px; font-size:30px; font-weight:800; font-style:italic; text-shadow:0 3px 10px rgba(0,0,0,.7); display:none; }
   #muteBtn { position:absolute; top:118px; right:16px; width:46px; height:46px; border-radius:50%; border:1px solid rgba(255,255,255,.3); background:rgba(8,12,20,.62); backdrop-filter:blur(8px); color:#fff; font-size:22px; cursor:pointer; pointer-events:auto; z-index:11; }
   #muteBtn.muted { background:#c73b32; }
+  #shotBtn { position:absolute; top:172px; right:16px; width:46px; height:46px; border-radius:50%; border:1px solid rgba(255,255,255,.3); background:rgba(8,12,20,.62); backdrop-filter:blur(8px); color:#fff; font-size:22px; cursor:pointer; pointer-events:auto; z-index:11; }
   #muteBtnMenu { display:block; margin:10px auto 0; padding:8px 18px; border-radius:9px; border:1px solid rgba(255,255,255,.3); background:rgba(255,255,255,.08); color:#fff; font-weight:700; cursor:pointer; }
   #muteBtnMenu.sel { background:#ffcf3d; color:#111; border-color:#ffcf3d; }
 </style>
@@ -158,6 +159,7 @@
   <div id="warn">⚠ WRONG WAY ⚠</div>
   <div id="controlsHint">W / ↑ accelerate &nbsp;•&nbsp; S / ↓ brake &nbsp;•&nbsp; A D steer &nbsp;•&nbsp; SPACE handbrake &nbsp;•&nbsp; C camera &nbsp;•&nbsp; R reset &nbsp;•&nbsp; P pause</div>
   <button id="muteBtn" title="Mute (M)">🔊</button>
+  <button id="shotBtn" title="Screenshot (K)">📷</button>
 </div>
 
 <div id="touchUI">
@@ -169,7 +171,7 @@
 <div class="overlay" id="menuOverlay">
   <div class="card">
     <div class="logo"><span class="apex">APEX</span> <span class="circ">CIRCUIT</span></div>
-    <div class="tagline">Arcade Racing &nbsp;•&nbsp; 6 Cars &nbsp;•&nbsp; 5 Tracks &nbsp;•&nbsp; Real-time 3D</div>
+    <div class="tagline">Arcade Racing &nbsp;•&nbsp; 6 Cars &nbsp;•&nbsp; 6 Tracks &nbsp;•&nbsp; Real-time 3D</div>
     <p class="desc">A full 3D racing game: 5 AI rivals, rubber-band racing, drift skill-chains,
       off-track rumble, a live minimap and a full standings board — plus Sprint, Drift,
       Time Trial and Free Roam, time-of-day and rain, and photo mode. Pick a track, pick a mode, hit the grid.</p>
@@ -397,6 +399,8 @@ const TRACKS = [
     pts: [[-500,450],[-200,470],[120,470],[400,450],[540,320],[550,90],[500,-100],[400,-230],[300,-255],[200,-230],[280,-150],[200,-110],[120,-180],[-140,-200],[-260,-80],[-340,40],[-360,200],[-420,330],[-450,390],[-490,430]] },
   { id:'valley', name:'Grand Valley', desc:'A big flowing ~4.3 km circuit — long sweepers, two chicanes and a fast back straight.',
     pts: [[-720,480],[-420,540],[-120,560],[30,480],[180,540],[460,500],[640,400],[720,200],[760,-60],[700,-140],[640,-200],[460,-360],[220,-460],[90,-390],[-40,-480],[-300,-440],[-520,-340],[-660,-140],[-700,120]] },
+  { id:'canyon', name:'Desert Canyon', desc:'High-speed desert canyon — ~4.9 km of long straights and huge sweepers. Built for top speed.',
+    pts: [[-850,520],[-450,560],[0,570],[450,560],[800,500],[900,320],[930,80],[880,-160],[700,-320],[350,-390],[0,-400],[-350,-390],[-650,-330],[-820,-140],[-870,80],[-860,320]] },
 ];
 const N = 600;
 let curve, samples, tangents, normals, SEG, TRACK_LEN, radiusProfile;
@@ -1034,6 +1038,7 @@ addEventListener('keydown', e=>{
   if(e.code==='KeyR' && raceState==='racing' && player) resetPlayer();
   if(e.code==='KeyP' || e.code==='Escape') togglePause();
   if(e.code==='KeyM') toggleMute();
+  if(e.code==='KeyK' && (raceState==='racing' || raceState==='menu')) saveScreenshot();
   if(e.code==='Enter' && raceState==='menu') startRace();
 });
 addEventListener('keyup', e=>{ keys[e.code] = false; });
@@ -1518,8 +1523,10 @@ function aiDrive(car, dt){
   } else if(raceTime < 15){
     ts = Math.min(ts, 40 * car.skill); // moderate cap for next 7 seconds
   }
-  if(gapToPlayer < -30) ts *= 1.08 + Math.min(0.12, (-gapToPlayer - 30) / 2500); // catch up
-  else if(gapToPlayer > 30) ts *= Math.max(0.92, 0.98 - (gapToPlayer - 30) / 4000); // gentle hold-back when ahead of player
+  // rubber-band, softened: catch up a little when far behind, hold back
+  // a little when far ahead — but don't compress the whole pack into a train.
+  if(gapToPlayer < -30) ts *= 1.05 + Math.min(0.08, (-gapToPlayer - 30) / 2500);
+  else if(gapToPlayer > 30) ts *= Math.max(0.96, 0.99 - (gapToPlayer - 30) / 4000);
   // offroad recovery: slow down and steer back to center aggressively
   if(Math.abs(car.lat) > 5.5) ts = Math.min(ts, 20); // slower to rejoin safely
   if(car.offroad) ts = Math.min(ts, 18);
@@ -1689,7 +1696,7 @@ const CAREER_KEY = 'apexCareer.v1';
 let career = { wins:0, races:0, driftTotal:0, bestLap:null, money:0, difficulty:'pro', upgrades:{ engine:0, tires:0, aero:0, brakes:0 } };
 try{ const c = JSON.parse(localStorage.getItem(CAREER_KEY)); if(c && typeof c === 'object') career = { ...career, ...c }; }catch(e){}
 function saveCareer(){ try{ localStorage.setItem(CAREER_KEY, JSON.stringify(career)); }catch(e){} }
-function trackUnlocked(i){ return i === 0 || (i === 1 && career.wins >= 1) || (i === 2 && career.wins >= 3) || (i === 3 && career.wins >= 5) || (i === 4 && career.wins >= 7); }
+function trackUnlocked(i){ return i === 0 || (i === 1 && career.wins >= 1) || (i === 2 && career.wins >= 3) || (i === 3 && career.wins >= 5) || (i === 4 && career.wins >= 7) || (i === 5 && career.wins >= 9); }
 function modeUnlocked(m){ return m === 'circuit' || m === 'freeRoam' || m === 'elimination' || m === 'duel' ||
   (m === 'sprint' && career.races >= 1) || (m === 'drift' && career.wins >= 1) || (m === 'timeTrial' && career.races >= 1) ||
   (m === 'championship' && career.wins >= 3); }
@@ -2008,7 +2015,7 @@ function quitToMenu(){
 // ---------- MENU PICKERS ----------
 function refreshCareerLine(){
   const bl = career.bestLap ? fmtTime(career.bestLap) : '—';
-  $('careerLine').textContent = `🏆 Career — Wins ${career.wins} • Races ${career.races} • Money $${(career.money||0).toLocaleString()} • Drift score ${career.driftTotal.toLocaleString()} • Best lap ${bl} (unlock: tracks 2–5 at 1 / 3 / 5 / 7 wins)`;
+  $('careerLine').textContent = `🏆 Career — Wins ${career.wins} • Races ${career.races} • Money $${(career.money||0).toLocaleString()} • Drift score ${career.driftTotal.toLocaleString()} • Best lap ${bl} (unlock: tracks 2–6 at 1 / 3 / 5 / 7 / 9 wins)`;
 }
 const UPGRADE_DEFS = [
   { key:'engine', name:'⚙ Engine', desc:'+2.5 top speed, +1.2 accel per level' },
@@ -2402,6 +2409,17 @@ function animate(){
   if(fpsT > 0.5){ $('fpsTag').textContent = Math.round(fpsN/fpsAcc) + ' fps • ' + (renderer.info.render.triangles||0) + ' tris'; fpsAcc=0; fpsN=0; fpsT=0; }
 }
 
+// render one frame synchronously and return it as a JPEG data URL
+function captureFrame(){ renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); }
+function saveScreenshot(){
+  const url = captureFrame();
+  const a = document.createElement('a');
+  a.href = url; a.download = 'apex-circuit-' + new Date().toISOString().slice(0,19).replace(/[:T]/g,'-') + '.jpg';
+  document.body.appendChild(a); a.click(); a.remove();
+  showBanner('📷 Screenshot saved', 1500);
+}
+$('shotBtn').onclick = saveScreenshot;
+
 // expose test hooks
 window.__game = {
   scene,
@@ -2438,7 +2456,7 @@ window.__game = {
   get renderer(){ return renderer; },
   get camera(){ return camera; },
   // render one frame synchronously and return it as a JPEG data URL (video capture)
-  captureFrame(){ renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.88); },
+  captureFrame, saveScreenshot,
   stats(){ return { skidCount, state: raceState, playerSpeed: player? player.speed:0, playerPos: player? [player.x, player.z]: null,
     playerLap: player? player.lap:null, playerTotal: player? player.totalProgress:null,
     cars: cars.map(c=>({ name:c.name, speed:+c.speed.toFixed(1), s:+c.s.toFixed(1), total:+c.totalProgress.toFixed(1), lap:c.lap })) }; }
