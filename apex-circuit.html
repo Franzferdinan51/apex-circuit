@@ -143,7 +143,7 @@
 <div id="speedLines"></div>
 
 <div id="hud">
-  <div id="posPanel" class="panel"><div class="big" id="posNum">6<span style="font-size:22px;opacity:.7">/6</span></div><div class="sub">Position</div></div>
+  <div id="posPanel" class="panel"><div class="big" id="posNum">6<span style="font-size:22px;opacity:.7">/6</span></div><div class="sub">Position</div><div id="posDelta" style="font-size:12px;font-weight:800;transition:opacity .4s;opacity:0;margin-top:2px">▲ GAINED</div></div>
   <div id="lapPanel" class="panel"><div class="big" id="lapNum">LAP 1/3</div><div class="sub" id="lapTimeSub">LAP --:--.---</div></div>
   <div id="timePanel" class="panel"><div class="big" id="raceTime">0:00.000</div><div class="row" id="bestTime">BEST --:--.---</div><div class="row" id="lastTime">LAST --:--.---</div><div class="row" id="deltaTime">Δ --</div><div class="row" id="sectorTimes" style="font-size:11px;opacity:.7">S1 -- S2 -- S3 --</div></div>
   <div id="board" class="panel"><h3>Standings</h3><div id="boardRows"></div></div>
@@ -169,7 +169,7 @@
 <div class="overlay" id="menuOverlay">
   <div class="card">
     <div class="logo"><span class="apex">APEX</span> <span class="circ">CIRCUIT</span></div>
-    <div class="tagline">Arcade Racing &nbsp;•&nbsp; 6 Cars &nbsp;•&nbsp; 4 Tracks &nbsp;•&nbsp; Real-time 3D</div>
+    <div class="tagline">Arcade Racing &nbsp;•&nbsp; 6 Cars &nbsp;•&nbsp; 5 Tracks &nbsp;•&nbsp; Real-time 3D</div>
     <p class="desc">A full 3D racing game: 5 AI rivals, rubber-band racing, drift skill-chains,
       off-track rumble, a live minimap and a full standings board — plus Sprint, Drift,
       Time Trial and Free Roam, time-of-day and rain, and photo mode. Pick a track, pick a mode, hit the grid.</p>
@@ -182,14 +182,17 @@
       <button class="lapBtn" data-laps="1">1 Lap</button>
       <button class="lapBtn sel" data-laps="3">3 Laps</button>
       <button class="lapBtn" data-laps="5">5 Laps</button>
+      <button class="lapBtn" data-laps="8">8 Laps</button>
     </div></div>
     <div class="menuSection"><div class="optLabel">Your car</div><div class="swatches" id="swatches"></div></div>
     <div class="menuSection"><div class="optLabel">Paint</div><div class="swatches" id="paintSwatches"></div></div>
     <div class="menuSection"><div class="optLabel">Time of day</div><div class="pickRow" id="todPick"></div></div>
     <div class="menuSection"><div class="optLabel">Weather</div><div class="pickRow" id="weatherPick"></div></div>
+    <div class="menuSection"><div class="optLabel">Graphics quality</div><div class="pickRow" id="qualityPick"></div></div>
     <div id="careerLine"></div>
     <button id="startBtn">🏁 START RACE</button>
     <button id="muteBtnMenu">🔊 Sound On</button>
+    <button id="resetCareerBtn" class="ghostBtn" style="margin:10px auto 0;display:block">↺ Reset career</button>
     <div class="keys">
       <div><b>W / ↑</b> — Accelerate</div><div><b>S / ↓</b> — Brake / reverse</div>
       <div><b>A D / ← →</b> — Steer</div><div><b>SPACE</b> — Handbrake (drift)</div>
@@ -260,7 +263,7 @@ function showErr(msg){ const e=$('errBox'); e.textContent='⚠ '+msg; e.style.di
 
 // ---------- renderer / scene ----------
 const app = $('app');
-const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance', preserveDrawingBuffer:true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -392,6 +395,8 @@ const TRACKS = [
     pts: [[-640,470],[-320,520],[80,545],[420,525],[650,420],[730,190],[690,-50],[540,-250],[420,-320],[320,-390],[140,-380],[60,-450],[-260,-430],[-500,-330],[-660,-120],[-620,130],[-640,270],[-640,380]] },
   { id:'city', name:'Night City', desc:'Neon-lit downtown street circuit — ~3.3 km, tight 90° corners and a flowing chicane, night racing.', city:true,
     pts: [[-500,450],[-200,470],[120,470],[400,450],[540,320],[550,90],[500,-100],[400,-230],[300,-255],[200,-230],[280,-150],[200,-110],[120,-180],[-140,-200],[-260,-80],[-340,40],[-360,200],[-420,330],[-450,390],[-490,430]] },
+  { id:'valley', name:'Grand Valley', desc:'A big flowing ~4.3 km circuit — long sweepers, two chicanes and a fast back straight.',
+    pts: [[-720,480],[-420,540],[-120,560],[30,480],[180,540],[460,500],[640,400],[720,200],[760,-60],[700,-140],[640,-200],[460,-360],[220,-460],[90,-390],[-40,-480],[-300,-440],[-520,-340],[-660,-140],[-700,120]] },
 ];
 const N = 600;
 let curve, samples, tangents, normals, SEG, TRACK_LEN, radiusProfile;
@@ -966,17 +971,16 @@ function buildCars(){
       finished:false, finishTime:null, latOff: 0, latOffTarget: 0,
       targetSpeed: 0, aiThrottle:0, aiBrake:0, aiSteer:0, wheelSpin:0, bodyRoll:0, lastNear:0 };
     cars.push(car);
-    // real headlight beams for the human-driven cars (spotlights aimed down the road)
-    if(d.isPlayer || d.isPlayer2){
-      car.headSpots = [];
-      for(const sx of [-0.7, 0.7]){
-        const sp = new THREE.SpotLight(0xfff6d8, 0, 70, 0.38, 0.55, 1.1);
-        sp.position.set(sx, 0.55, 2.4);
-        const tgt = new THREE.Object3D(); tgt.position.set(sx*1.4, 0, 22);
-        built.group.add(tgt); sp.target = tgt;
-        built.group.add(sp);
-        car.headSpots.push(sp);
-      }
+    // real headlight beams for every car (spotlights aimed down the road,
+    // intensity driven by the time-of-day headlights flag in stepCar)
+    car.headSpots = [];
+    for(const sx of [-0.7, 0.7]){
+      const sp = new THREE.SpotLight(0xfff6d8, 0, 70, 0.38, 0.55, 1.1);
+      sp.position.set(sx, 0.55, 2.4);
+      const tgt = new THREE.Object3D(); tgt.position.set(sx*1.4, 0, 22);
+      built.group.add(tgt); sp.target = tgt;
+      built.group.add(sp);
+      car.headSpots.push(sp);
     }
   });
   if(raceMode === 'sprint'){
@@ -1045,11 +1049,18 @@ if('ontouchstart' in window) $('touchUI').classList.add('on');
 
 // ---------- AUDIO ----------
 let audioCtx=null, engineOsc=null, engineOsc2=null, engineOsc3=null, engineGain=null, engineFilter=null, muted=false;
-let skidGain=null, windGain=null;
+let skidGain=null, windGain=null, masterGain=null;
 function initAudio(){
   if(audioCtx) return;
   try{
     audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    // One master gain routes EVERYTHING (engine, skid/wind noise, beeps) so
+    // mute is instant and lossless. The old code reassigned
+    // audioCtx.destination — a read-only getter — which threw in strict mode
+    // before the oscillators ever started, and audioCtx.suspend() would kill
+    // the looped noise sources permanently.
+    masterGain = audioCtx.createGain(); masterGain.gain.value = muted ? 0 : 1;
+    masterGain.connect(audioCtx.destination);
     engineGain = audioCtx.createGain(); engineGain.gain.value = 0;
     const filt = audioCtx.createBiquadFilter(); filt.type='lowpass'; filt.frequency.value = 900; engineFilter = filt;
     engineOsc = audioCtx.createOscillator(); engineOsc.type='sawtooth';
@@ -1059,13 +1070,7 @@ function initAudio(){
     const g3 = audioCtx.createGain(); g3.gain.value = 0.25;
     engineOsc.connect(filt); engineOsc2.connect(g2); g2.connect(filt);
     engineOsc3.connect(g3); g3.connect(filt);
-    filt.connect(engineGain); engineGain.connect(audioCtx.destination);
-    // master gain routes everything through one node so mute is instant and
-    // lossless (suspend() would kill the looped noise sources)
-    const master = audioCtx.createGain(); master.gain.value = muted ? 0 : 1;
-    master.connect(audioCtx.destination);
-    audioCtx.destination = master; // subsequent connect() calls land on the master
-    window.__masterGain = master;
+    filt.connect(engineGain); engineGain.connect(masterGain);
     engineOsc.start(); engineOsc2.start(); engineOsc3.start();
     // skid screech + wind: looped white-noise layers, gains driven by speed/slide
     const noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate*2, audioCtx.sampleRate);
@@ -1075,7 +1080,7 @@ function initAudio(){
       const src = audioCtx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
       const f = audioCtx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
       const g = audioCtx.createGain(); g.gain.value = 0;
-      src.connect(f); f.connect(g); g.connect(audioCtx.destination); src.start();
+      src.connect(f); f.connect(g); g.connect(masterGain); src.start();
       return g;
     };
     skidGain = mkNoiseLayer('bandpass', 900);
@@ -1088,7 +1093,7 @@ function beep(freq, dur, type='sine', vol=0.25){
   o.type = type; o.frequency.value = freq;
   g.gain.setValueAtTime(vol, audioCtx.currentTime);
   g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-  o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
+  o.connect(g); g.connect(masterGain || audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
 }
 function thud(vol=0.3){
   if(!audioCtx || muted) return;
@@ -1097,7 +1102,7 @@ function thud(vol=0.3){
   o.frequency.exponentialRampToValueAtTime(38, audioCtx.currentTime + 0.14);
   g.gain.setValueAtTime(0.35 * vol, audioCtx.currentTime);
   g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.16);
-  o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.18);
+  o.connect(g); g.connect(masterGain || audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.18);
 }
 function updateMuteBtn(){
   const b = $('muteBtn'); if(b){ b.textContent = muted ? '🔇' : '🔊'; b.classList.toggle('muted', muted); b.title = muted ? 'Unmute (M)' : 'Mute (M)'; }
@@ -1105,19 +1110,9 @@ function updateMuteBtn(){
 }
 function toggleMute(){
   muted = !muted;
-  // gain-based muting, NOT audioCtx.suspend(): the noise-loop buffer sources
-  // (skid/wind) are started once and never restarted, so suspend() kills them
-  // permanently. Zeroing a master gain keeps everything running and resumes instantly.
-  if(audioCtx){
-    if(!window.__masterGain){
-      const mg = audioCtx.createGain(); mg.gain.value = 1;
-      audioCtx.destination.disconnect();
-      mg.connect(audioCtx.destination);
-      audioCtx.destination = mg; // route everything through the master gain
-      window.__masterGain = mg;
-    }
-    window.__masterGain.gain.setTargetAtTime(muted ? 0 : 1, audioCtx.currentTime, 0.03);
-  }
+  // Gain-based mute only (master gain, built in initAudio). Never suspend():
+  // the skid/wind noise sources are started once and suspend() kills them.
+  if(masterGain && audioCtx) masterGain.gain.setTargetAtTime(muted ? 0 : 1, audioCtx.currentTime, 0.03);
   updateMuteBtn();
 }
 
@@ -1289,7 +1284,7 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
   const speedAbs = Math.hypot(car.vx, car.vz);
   const fwdOld = car.vx*Math.sin(car.heading) + car.vz*Math.cos(car.heading);
   const up = car.isPlayer ? (career.upgrades || {}) : {};
-  const turnRate = car.steer * 2.0 / (1 + speedAbs * 0.024) * (handbrake ? 1.35 : 1.0) * (1 + (up.aero || 0) * 0.04);
+  const turnRate = car.steer * 2.0 / (1 + speedAbs * 0.018) * (handbrake ? 1.35 : 1.0) * (1 + (up.aero || 0) * 0.04);
   car.heading += turnRate * dt * (fwdOld >= 0 ? 1 : -1);
   // Catch the slide: with the wheel nearly centred the heading rotates back
   // toward the velocity vector, so a drift straightens out instead of leaving
@@ -1314,6 +1309,7 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
   // Big slides re-grip faster: grip grows with slip so a handbrake slide
   // catches itself instead of carrying the car sideways into the barrier.
   grip += Math.min(4.5, Math.abs(lat) * 0.35);
+  grip += Math.min(1.2, Math.abs(fwd) * 0.012); // aero downforce: grip returns at speed
   if(car.isPlayer) grip += (up.tires || 0) * 0.25; // tuned tires
   grip *= (1 - 0.15 * rainIntensity); // wet road: less lateral grip
   lat *= Math.exp(-grip * dt);
@@ -1330,8 +1326,9 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
   const MAX_FWD = car.isPlayer ? 62 + (up.engine || 0) * 2.5 : 74 * car.skill;
   const accel = car.isPlayer ? 22 + (up.engine || 0) * 1.2 : 38, brakePow = 38 + (up.brakes || 0) * 4, dragK = car.isPlayer ? 0.22 : 0.10;
   // slipstream: in the clean air behind another car, less drag, more thrust
+  // (applies to NPCs too — drafting is how they hunt you down)
   car.slipstream = false;
-  if(car.isPlayer && fwd > 12){
+  if(fwd > 12){
     for(const o of cars){ if(o===car || !o.mesh || o.finished) continue;
       const dx = car.x - o.x, dz = car.z - o.z, dist = Math.hypot(dx, dz);
       if(dist > 3 && dist < 15 && (dx*Math.sin(o.heading) + dz*Math.cos(o.heading))/dist > 0.93){ car.slipstream = true; break; } }
@@ -1407,6 +1404,8 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
   if(Math.abs(lat) > 2.2 && Math.abs(fwd) > 10) spawnParticle(car.x - fx*1.7, car.z - fz*1.7, car.offroad, car.vx*0.15, car.vz*0.15);
   else if(Math.abs(lat) > 1.5 && Math.abs(fwd) > 15 && Math.random() < 0.4)
     spawnParticle(car.x - fx*1.5, car.z - fz*1.5, false, car.vx*0.1, car.vz*0.1);
+  else if(throttle > 0.5 && Math.abs(fwd) < 6 && Math.abs(fwd) > 0.5 && Math.random() < 0.6)
+    spawnParticle(car.x - fx*1.7, car.z - fz*1.7, false, car.vx*0.1, car.vz*0.1); // burnout from a standstill
   else if(car.offroad && Math.abs(fwd) > 18 && Math.random() < 0.3) spawnParticle(car.x - fx*1.4, car.z - fz*1.4, true, 0, 0);
 }
 
@@ -1414,7 +1413,9 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
 function aiDrive(car, dt){
   // racing line: aim for the apex of the next corner (normal points left, so a
   // positive heading change = left turn = apex on the +normal side)
-  const dH = angDiff(headingAt(car.s + 30 + Math.abs(car.speed)*0.6), headingAt(car.s));
+  // short horizon: a long one averages out chicanes (net heading change ~0)
+  // and the car never pre-positions for the apex.
+  const dH = angDiff(headingAt(car.s + 15 + Math.abs(car.speed)*0.25), headingAt(car.s));
   // Don't target apex for the first 5 seconds — let cars settle on the grid
   if(raceTime < 5){
     car.latOffTarget = 0;
@@ -1433,8 +1434,8 @@ function aiDrive(car, dt){
   }
   // --- corner scan first: first upcoming corner whose speed is below the
   // car's current speed (corner speed from the track's radius profile) ---
-  // Steering-limited corner speed: max yaw rate is 1.0/(1+0.024*v) rad/s
-  // (steer 0.5 * 2.0 / (1+speed*0.024)), so v*(1+0.024*v) = R. A flat
+  // Steering-limited corner speed: max yaw rate is 1.0/(1+0.018*v) rad/s
+  // (steer 0.5 * 2.0 / (1+speed*0.018)), so v*(1+0.018*v) = R. A flat
   // latA model overstates grip at speed and the AI runs wide, so solve the
   // quadratic and apply a skill-scaled safety margin instead.
   // AI cornering edge: higher skill = higher margin = faster corner speeds.
@@ -1442,27 +1443,34 @@ function aiDrive(car, dt){
   // AI cornering: all cars start conservative (0.96 like the player).
   // AI gradually increase margin based on how clean they've been driving.
   // This prevents the "run wide on first corner" problem.
-  let cornerMargin = 0.96;
+  let cornerMargin = 0.98;
   if(!car.isPlayer){
     // Start conservative for the first 10 seconds, then ramp up based on
-    // how clean the AI has been driving.
+    // how clean the AI has been driving. Cap at 0.99: above the steering
+    // authority the corner-speed formula assumes, AI run wide and fall
+    // offroad (observed: every car, worst on the highest-skill driver).
+    // Skill differentiates on straights (ts = 68*skill), not by over-driving corners.
     car._cleanTime = (car._cleanTime || 0) + dt;
     car._offTime = (car._offTime || 0) + (car.offroad ? dt : 0);
     if(raceTime < 10){
-      cornerMargin = 0.90; // very conservative at race start
+      cornerMargin = 0.92; // very conservative at race start
     } else {
       const cleanRatio = car._cleanTime > 5 ? 1 - (car._offTime / car._cleanTime) : 0.5;
-      cornerMargin = 0.96 + 0.04 * cleanRatio * ((car.skill - 1.0) / 0.1 + 0.5);
-      cornerMargin = Math.min(1.0, cornerMargin);
+      cornerMargin = 0.96 + 0.03 * cleanRatio * ((car.skill - 1.0) / 0.1 + 0.5);
+      cornerMargin = Math.min(0.99, cornerMargin);
     }
   }
   let vc = Infinity, dCorner = Infinity;
-  // Scan further ahead at race start so AI brake early for the first corner
+  // Dense scan (every sample, ~7 m): a coarse step can skip the tightest
+  // radius of a short chicane/hairpin, so the AI enters it too hot.
   const scanDist = raceTime < 10 ? 200 : 130;
-  const scanStep = raceTime < 10 ? 2 : 3;
+  const scanStep = 1;
   for(let d = 4; d <= scanDist; d += scanStep){
     const idx = Math.floor(((car.s + d) % TRACK_LEN) / SEG) % N;
-    const v = (-1 + Math.sqrt(1 + 0.096 * radiusProfile[idx])) / 0.048 * cornerMargin;
+    // 0.92 derate: pure-pursuit steering rarely commands full lock, so the
+    // achievable turn rate is ~92% of the theoretical max. Without the
+    // derate the AI enters corners it cannot steer and runs wide.
+    const v = (-1 + Math.sqrt(1 + 0.06624 * radiusProfile[idx])) / 0.036 * cornerMargin;
     if(v < car.speed){ vc = v; dCorner = d; break; }
   }
   const braking = vc < Infinity;
@@ -1488,7 +1496,7 @@ function aiDrive(car, dt){
   // Steering: proportional gain with damping. Off-line cars need stronger
   // correction but not so strong they oscillate. Use a lower gain and add
   // lateral velocity damping.
-  const steerGain = offLine ? 2.5 : 2.2;
+  const steerGain = offLine ? 3.2 : 3.2;
   let steerInput = clamp(angDiff(desired, car.heading) * steerGain, -1, 1);
   // Damping: if the car is sliding sideways, counter-steer slightly
   if(offLine && Math.abs(car.drift) > 1.0){
@@ -1514,12 +1522,18 @@ function aiDrive(car, dt){
   // offroad recovery: slow down and steer back to center aggressively
   if(Math.abs(car.lat) > 5.5) ts = Math.min(ts, 20); // slower to rejoin safely
   if(car.offroad) ts = Math.min(ts, 18);
+  // recovery hysteresis: once offroad, stay cautious for 3 s after rejoining.
+  // Without this, a car that goes wide re-accelerates flat out and runs
+  // wide again at the next corner — a limit cycle that costs ~500 m.
+  if(car.offroad) car._recoverT = 3;
+  else if(car._recoverT > 0) car._recoverT -= dt;
+  if((car._recoverT || 0) > 0) ts = Math.min(ts, 26);
   if(carAhead && gapAhead < 6) ts = Math.min(ts, Math.max(10, carAhead.speed * 1.02)); // only match speed when bumper-to-bumper
   if(braking){
-    // AI brake later and harder: use actual brakePow (38) not conservative 34,
-    // and reduce the safety margin from +2 to +1
-    const dNeed = Math.max(0, (car.speed*car.speed - vc*vc) / (2*38));
-    if(dCorner < dNeed + 1){ // inside the braking window: regulate speed to vc (brake if fast, lift-and-hold if slow)
+    // Conservative braking: assume slightly less than full brakePow and add
+    // lead distance, so corner entry is clean instead of a last-second grab.
+    const dNeed = Math.max(0, (car.speed*car.speed - vc*vc) / (2*34));
+    if(dCorner < dNeed + 2.5){ // inside the braking window: regulate speed to vc (brake if fast, lift-and-hold if slow)
       car.targetSpeed = vc;
       if(car.speed > vc){ car.aiThrottle = 0; car.aiBrake = clamp((car.speed - vc) * 0.35, 0, 1); }
       else { car.aiThrottle = clamp((vc - car.speed) * 0.2, 0, 1); car.aiBrake = 0; }
@@ -1674,7 +1688,7 @@ const CAREER_KEY = 'apexCareer.v1';
 let career = { wins:0, races:0, driftTotal:0, bestLap:null, money:0, difficulty:'pro', upgrades:{ engine:0, tires:0, aero:0, brakes:0 } };
 try{ const c = JSON.parse(localStorage.getItem(CAREER_KEY)); if(c && typeof c === 'object') career = { ...career, ...c }; }catch(e){}
 function saveCareer(){ try{ localStorage.setItem(CAREER_KEY, JSON.stringify(career)); }catch(e){} }
-function trackUnlocked(i){ return i === 0 || (i === 1 && career.wins >= 1) || (i === 2 && career.wins >= 3) || (i === 3 && career.wins >= 5); }
+function trackUnlocked(i){ return i === 0 || (i === 1 && career.wins >= 1) || (i === 2 && career.wins >= 3) || (i === 3 && career.wins >= 5) || (i === 4 && career.wins >= 7); }
 function modeUnlocked(m){ return m === 'circuit' || m === 'freeRoam' || m === 'elimination' || m === 'duel' ||
   (m === 'sprint' && career.races >= 1) || (m === 'drift' && career.wins >= 1) || (m === 'timeTrial' && career.races >= 1) ||
   (m === 'championship' && career.wins >= 3); }
@@ -1688,7 +1702,7 @@ const MODE_DEFS = [
 let raceState = 'menu'; // menu | countdown | racing | finished | paused
 let countdownT = 0, raceTime = 0, camMode = 0, camShake = 0, pausedFrom = null;
 let player = null, player2 = null, finishTimer = -1, autopilot = false;
-let lastBoardUpdate = 0, lastHudUpdate = 0;
+let lastBoardUpdate = 0, lastHudUpdate = 0, lastShownPos = null;
 // NOTE: autopilot is OFF by default — only __game.setAutopilot(true) (test hook) enables it.
 
 // ---------- HUD helpers ----------
@@ -1700,11 +1714,12 @@ function showBanner(text, ms){
 function updateBoard(){
   const sorted = [...cars].sort((a,b)=> b.totalProgress - a.totalProgress);
   const playerIdx = sorted.findIndex(c=>c.isPlayer);
+  const playerTP = playerIdx >= 0 ? sorted[playerIdx].totalProgress : 0;
   $('boardRows').innerHTML = sorted.map((c,i)=>{
-    let gap = '';
-    if(i===0) gap = 'LEADER';
-    else if(i === playerIdx-1 && playerIdx > 0) gap = '−' + (sorted[i].totalProgress - c.totalProgress).toFixed(0)+'m'; // rival just ahead of player
-    else gap = '+' + (sorted[0].totalProgress - c.totalProgress).toFixed(0)+'m';
+    let gap;
+    if(i === 0) gap = 'LEADER';
+    else if(i === playerIdx - 1 && playerIdx > 0) gap = '−' + Math.max(0, Math.round(c.totalProgress - playerTP)) + 'm'; // rival just ahead of player
+    else gap = '+' + Math.max(0, Math.round(sorted[0].totalProgress - c.totalProgress)) + 'm'; // gap to the leader
     return `<div class="brow${c.isPlayer?' me':''}"><span class="nm">${i+1}. ${c.name}</span><span>${gap}</span></div>`;
   }).join('');
 }
@@ -1976,10 +1991,12 @@ function togglePause(){
   if(raceState==='racing'){ raceState='paused'; $('pauseOverlay').classList.add('on'); if(engineGain) engineGain.gain.value=0; }
   else if(raceState==='paused'){ raceState='racing'; $('pauseOverlay').classList.remove('on'); }
 }
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden && raceState === 'racing') togglePause(); });
 function quitToMenu(){
   champ.active = false; elimCounts = {};
   clearGhost();
   raceState='menu';
+  player = null; player2 = null; // drop stale car refs before rebuilding the menu grid
   $('pauseOverlay').classList.remove('on');
   $('finishOverlay').classList.remove('on');
   $('hud').classList.remove('on');
@@ -1990,7 +2007,7 @@ function quitToMenu(){
 // ---------- MENU PICKERS ----------
 function refreshCareerLine(){
   const bl = career.bestLap ? fmtTime(career.bestLap) : '—';
-  $('careerLine').textContent = `🏆 Career — Wins ${career.wins} • Races ${career.races} • Money $${(career.money||0).toLocaleString()} • Drift score ${career.driftTotal.toLocaleString()} • Best lap ${bl} (unlock: 2nd track at 1 win, 3rd at 3 wins)`;
+  $('careerLine').textContent = `🏆 Career — Wins ${career.wins} • Races ${career.races} • Money $${(career.money||0).toLocaleString()} • Drift score ${career.driftTotal.toLocaleString()} • Best lap ${bl} (unlock: tracks 2–5 at 1 / 3 / 5 / 7 wins)`;
 }
 const UPGRADE_DEFS = [
   { key:'engine', name:'⚙ Engine', desc:'+2.5 top speed, +1.2 accel per level' },
@@ -2081,6 +2098,32 @@ function buildEnvPickers(){
     b.onclick = ()=> setWeather(id); pW.appendChild(b);
   });
 }
+// ---------- GRAPHICS QUALITY ----------
+let quality = 'high';
+function setShadowSize(size){
+  if(sun.shadow.mapSize.x === size) return;
+  sun.shadow.mapSize.set(size, size);
+  if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map = null; }
+}
+function applyQuality(q){
+  quality = q;
+  if(q === 'high'){ renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; sun.castShadow = true; setShadowSize(2048); }
+  else if(q === 'medium'){ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.shadowMap.enabled = true; sun.castShadow = true; setShadowSize(1024); }
+  else { renderer.setPixelRatio(1); renderer.shadowMap.enabled = false; sun.castShadow = false; }
+  // shadowMap.enabled needs every material to recompile before it takes effect
+  scene.traverse(o => { if(o.isMesh && o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.needsUpdate = true); });
+  buildQualityPick();
+}
+function buildQualityPick(){
+  const wrap = $('qualityPick'); if(!wrap) return; wrap.innerHTML = '';
+  [['high','💎 High'],['medium','⚖ Medium'],['low','🚀 Low']].forEach(([id, label])=>{
+    const b = document.createElement('button');
+    b.className = 'chip' + (quality === id ? ' sel' : '');
+    b.textContent = label;
+    b.onclick = ()=> applyQuality(id);
+    wrap.appendChild(b);
+  });
+}
 // menu wiring
 {
   const swWrap = $('swatches');
@@ -2121,7 +2164,13 @@ function buildEnvPickers(){
   $('photoCamBtn').onclick = ()=> cycleCamera();
   $('photoExitBtn').onclick = ()=> togglePhoto();
   $('photoCapture').onclick = ()=> capturePhoto();
+  $('resetCareerBtn').onclick = ()=>{
+    if(!confirm('Reset all career progress (wins, money, upgrades)?')) return;
+    career = { wins:0, races:0, driftTotal:0, bestLap:null, money:0, difficulty:'pro', upgrades:{ engine:0, tires:0, aero:0, brakes:0 } };
+    saveCareer(); refreshPicks(); if(modelsReady) buildCars();
+  };
   buildEnvPickers();
+  buildQualityPick();
   refreshPicks();
   refreshEnvPickers();
 }
@@ -2141,8 +2190,12 @@ function animate(){
 
   // ambient motion always (menu backdrop)
   clouds.forEach((c,i)=>{ c.position.x += dt*(1.2+i*0.12); if(c.position.x > 850) c.position.x = -850; });
-  // keep the sun disc in the sky along the current sun direction
-  if(sunSprite && player) sunSprite.position.set(player.x + sunDirVec.x*420, sunDirVec.y*420, player.z + sunDirVec.z*420);
+  // keep the sun disc in the sky along the current sun direction (follow the
+  // player in a race, the start line in the menu backdrop)
+  if(sunSprite){
+    const fx = player ? player.x : samples[0].x, fz = player ? player.z : samples[0].z;
+    sunSprite.position.set(fx + sunDirVec.x*420, sunDirVec.y*420, fz + sunDirVec.z*420);
+  }
   if(raceState === 'countdown'){
     countdownT -= dt;
     // F1 start lights: one more red light every 0.4 s, all out at GO
@@ -2284,7 +2337,7 @@ function animate(){
         // speed lines overlay kicks in above 120 km/h
         $('speedLines').classList.toggle('on', Math.abs(player.speed) > 33 && raceState === 'racing');
         $('slipTag').classList.toggle('on', !!(player.slipstream && raceState === 'racing'));
-        $('lapNum').textContent = `LAP ${Math.min(player.lap, lapsToWin)}/${lapsToWin}`;
+        $('lapNum').textContent = raceMode === 'freeRoam' ? 'FREE ROAM' : raceMode === 'drift' ? 'DRIFT SESSION' : `LAP ${Math.min(player.lap, lapsToWin)}/${lapsToWin}`;
         $('lapTimeSub').textContent = 'LAP ' + fmtTime(raceTime - player.lapClock);
         $('raceTime').textContent = fmtTime(raceTime);
         $('bestTime').textContent = 'BEST ' + fmtTime(player.bestLap);
@@ -2300,7 +2353,17 @@ function animate(){
           }
         }
         const sorted = [...cars].sort((a,b)=> b.totalProgress - a.totalProgress);
-        $('posNum').innerHTML = (sorted.indexOf(player)+1) + '<span style="font-size:22px;opacity:.7">/' + cars.length + '</span>';
+        const posIdx = sorted.indexOf(player) + 1;
+        $('posNum').innerHTML = posIdx + '<span style="font-size:22px;opacity:.7">/' + cars.length + '</span>';
+        if(lastShownPos != null && posIdx !== lastShownPos){
+          const d = $('posDelta');
+          d.textContent = posIdx < lastShownPos ? '▲ GAINED A PLACE' : '▼ LOST A PLACE';
+          d.style.color = posIdx < lastShownPos ? '#7dff8a' : '#ff6b5e';
+          d.style.opacity = 1;
+          clearTimeout(posDelta._t);
+          posDelta._t = setTimeout(()=>{ d.style.opacity = 0; }, 2000);
+        }
+        lastShownPos = posIdx;
         // skill chain HUD
         const cp = $('chainPanel');
         if(player.chainActive){
@@ -2318,12 +2381,15 @@ function animate(){
     } // end !photoActive
   }
   else if(raceState === 'menu'){
-    // slow cinematic orbit around the grid
+    // slow cinematic orbit around the grid; keep the shadow sun over the start
+    // so the menu backdrop is lit like a race
     const t = elapsed*0.08;
     const cx = samples[0].x, cz = samples[0].z;
     camera.position.set(cx + Math.sin(t)*26, 7, cz + Math.cos(t)*26);
     camera.lookAt(cx, 1, cz);
     camera.fov = 55; camera.updateProjectionMatrix();
+    sun.position.set(cx + sunDirVec.x*180, sunDirVec.y*180, cz + sunDirVec.z*180);
+    sun.target.position.set(cx, 0, cz); sun.target.updateMatrixWorld();
   }
   updateParticles(dt);
   updateWeather(dt);
@@ -2337,7 +2403,13 @@ function animate(){
 
 // expose test hooks
 window.__game = {
-  scene, samples, tangents, normals, TRACK_LEN,
+  scene,
+  // live getters: buildTrack() reassigns these module-level vars, so a plain
+  // shorthand would freeze the hook on track 0's arrays forever.
+  get samples(){ return samples; },
+  get tangents(){ return tangents; },
+  get normals(){ return normals; },
+  get TRACK_LEN(){ return TRACK_LEN; },
   get state(){ return raceState; },
   get cars(){ return cars; },
   get player(){ return player; },
@@ -2362,7 +2434,6 @@ window.__game = {
   setTimeOfDay, setWeather, togglePhoto, toggleMute,
   get muted(){ return muted; },
   unlockAll(){ career.wins = 99; career.races = 99; saveCareer(); refreshPicks(); },
-  get trackLen(){ return TRACK_LEN; },
   get renderer(){ return renderer; },
   get camera(){ return camera; },
   // render one frame synchronously and return it as a JPEG data URL (video capture)
