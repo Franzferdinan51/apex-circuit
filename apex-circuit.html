@@ -1284,7 +1284,9 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
   const speedAbs = Math.hypot(car.vx, car.vz);
   const fwdOld = car.vx*Math.sin(car.heading) + car.vz*Math.cos(car.heading);
   const up = car.isPlayer ? (career.upgrades || {}) : {};
-  const turnRate = car.steer * 2.0 / (1 + speedAbs * 0.018) * (handbrake ? 1.35 : 1.0) * (1 + (up.aero || 0) * 0.04);
+  // steering authority falls off with speed (0.008/v) — AI and player both
+  // corner much faster at speed instead of braking to ~100 mph for every bend.
+  const turnRate = car.steer * 2.0 / (1 + speedAbs * 0.008) * (handbrake ? 1.35 : 1.0) * (1 + (up.aero || 0) * 0.04);
   car.heading += turnRate * dt * (fwdOld >= 0 ? 1 : -1);
   // Catch the slide: with the wheel nearly centred the heading rotates back
   // toward the velocity vector, so a drift straightens out instead of leaving
@@ -1323,7 +1325,7 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
     lat = clamp(lat, -maxLat, maxLat);
   }
   // longitudinal
-  const MAX_FWD = car.isPlayer ? 62 + (up.engine || 0) * 2.5 : 74 * car.skill;
+  const MAX_FWD = car.isPlayer ? 62 + (up.engine || 0) * 2.5 : 86 * car.skill;
   const accel = car.isPlayer ? 22 + (up.engine || 0) * 1.2 : 38, brakePow = 38 + (up.brakes || 0) * 4, dragK = car.isPlayer ? 0.22 : 0.10;
   // slipstream: in the clean air behind another car, less drag, more thrust
   // (applies to NPCs too — drafting is how they hunt you down)
@@ -1434,8 +1436,8 @@ function aiDrive(car, dt){
   }
   // --- corner scan first: first upcoming corner whose speed is below the
   // car's current speed (corner speed from the track's radius profile) ---
-  // Steering-limited corner speed: max yaw rate is 1.0/(1+0.018*v) rad/s
-  // (steer 0.5 * 2.0 / (1+speed*0.018)), so v*(1+0.018*v) = R. A flat
+  // Steering-limited corner speed: max yaw rate is 1.0/(1+0.008*v) rad/s
+  // (steer 0.5 * 2.0 / (1+speed*0.008)), so v*(1+0.008*v) = R. A flat
   // latA model overstates grip at speed and the AI runs wide, so solve the
   // quadratic and apply a skill-scaled safety margin instead.
   // AI cornering edge: higher skill = higher margin = faster corner speeds.
@@ -1457,7 +1459,7 @@ function aiDrive(car, dt){
     } else {
       const cleanRatio = car._cleanTime > 5 ? 1 - (car._offTime / car._cleanTime) : 0.5;
       cornerMargin = 0.96 + 0.03 * cleanRatio * ((car.skill - 1.0) / 0.1 + 0.5);
-      cornerMargin = Math.min(0.99, cornerMargin);
+      cornerMargin = Math.min(1.0, cornerMargin);
     }
   }
   let vc = Infinity, dCorner = Infinity;
@@ -1467,10 +1469,9 @@ function aiDrive(car, dt){
   const scanStep = 1;
   for(let d = 4; d <= scanDist; d += scanStep){
     const idx = Math.floor(((car.s + d) % TRACK_LEN) / SEG) % N;
-    // 0.92 derate: pure-pursuit steering rarely commands full lock, so the
-    // achievable turn rate is ~92% of the theoretical max. Without the
-    // derate the AI enters corners it cannot steer and runs wide.
-    const v = (-1 + Math.sqrt(1 + 0.06624 * radiusProfile[idx])) / 0.036 * cornerMargin;
+    // 0.98 derate: pure-pursuit steering rarely commands full lock, so the
+    // achievable turn rate is ~98% of the theoretical max with gain 3.2.
+    const v = (-1 + Math.sqrt(1 + 0.03136 * radiusProfile[idx])) / 0.016 * cornerMargin;
     if(v < car.speed){ vc = v; dCorner = d; break; }
   }
   const braking = vc < Infinity;
@@ -1507,7 +1508,7 @@ function aiDrive(car, dt){
   // Brake just in time for the corner found by the scan above (braking-
   // distance model) instead of braking 1 s early for every bend.
   // Throttle/brake are proportional, not binary.
-  let ts = 68 * car.skill; // straight-line target
+  let ts = 80 * car.skill; // straight-line target
   const player = cars[0];
   const gapToPlayer = car.totalProgress - player.totalProgress;
   // Start-of-race caution: AI ease into the first corner instead of
@@ -1533,7 +1534,7 @@ function aiDrive(car, dt){
     // Conservative braking: assume slightly less than full brakePow and add
     // lead distance, so corner entry is clean instead of a last-second grab.
     const dNeed = Math.max(0, (car.speed*car.speed - vc*vc) / (2*34));
-    if(dCorner < dNeed + 2.5){ // inside the braking window: regulate speed to vc (brake if fast, lift-and-hold if slow)
+    if(dCorner < dNeed + 1.5){ // inside the braking window: regulate speed to vc (brake if fast, lift-and-hold if slow)
       car.targetSpeed = vc;
       if(car.speed > vc){ car.aiThrottle = 0; car.aiBrake = clamp((car.speed - vc) * 0.35, 0, 1); }
       else { car.aiThrottle = clamp((vc - car.speed) * 0.2, 0, 1); car.aiBrake = 0; }
