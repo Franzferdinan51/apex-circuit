@@ -972,6 +972,12 @@ async function loadCarModels(){
   modelsReady = true;
   $('loadMsg').textContent = 'Engine ready — 6 supercars on the grid. Press START RACE.';
   $('startBtn').disabled = false;
+  // Touch detection can lag script-eval time in some browsers (headless
+  // emulation applies it after first paint), so drop touch devices from
+  // High to Medium now and re-check once more a moment later.
+  const dropToMediumOnTouch = ()=>{ if(quality === 'high' && ('ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0)) applyQuality('medium'); };
+  dropToMediumOnTouch();
+  setTimeout(dropToMediumOnTouch, 1500);
 }
 // clone a loaded model and wrap each wheel node in a spin group at its axle,
 // so wheels can spin around the axle and front wheels can steer
@@ -1139,11 +1145,12 @@ function bindTouch(id, code){
   const el = $(id);
   const on = e=>{ e.preventDefault(); keys[code]=true; };
   const off = e=>{ e.preventDefault(); keys[code]=false; };
-  el.addEventListener('touchstart', on, {passive:false}); el.addEventListener('touchend', off);
+  el.addEventListener('touchstart', on, {passive:false});
+  el.addEventListener('touchend', off); el.addEventListener('touchcancel', off); el.addEventListener('touchleave', off);
   el.addEventListener('mousedown', on); el.addEventListener('mouseup', off); el.addEventListener('mouseleave', off);
 }
 bindTouch('tLeft','KeyA'); bindTouch('tRight','KeyD'); bindTouch('tGas','KeyW'); bindTouch('tBrake','KeyS');
-if('ontouchstart' in window) $('touchUI').classList.add('on');
+if('ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0) $('touchUI').classList.add('on');
 
 // ---------- AUDIO ----------
 let audioCtx=null, engineOsc=null, engineOsc2=null, engineOsc3=null, engineGain=null, engineFilter=null, muted=false;
@@ -2303,7 +2310,9 @@ function buildEnvPickers(){
   });
 }
 // ---------- GRAPHICS QUALITY ----------
-let quality = 'high';
+// touch devices default to Medium: High's 2x pixel ratio + 2048 shadows
+// is too heavy for a phone GPU (still switchable in the menu)
+let quality = ('ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0) ? 'medium' : 'high';
 function setShadowSize(size){
   if(sun.shadow.mapSize.x === size) return;
   sun.shadow.mapSize.set(size, size);
@@ -2377,6 +2386,7 @@ function buildQualityPick(){
   };
   buildEnvPickers();
   buildQualityPick();
+  applyQuality(quality); // push the (possibly touch-defaulted) quality into the renderer
   refreshPicks();
   refreshEnvPickers();
 }
