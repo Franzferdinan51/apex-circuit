@@ -1431,8 +1431,11 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
     lat = clamp(lat, -maxLat, maxLat);
   }
   // longitudinal
-  const MAX_FWD = (car.isPlayer ? 62 + (up.engine || 0) * 2.5 : 86 * car.skill) * (1 - 0.10 * car.damage) * (1 - 0.05 * car.tyreWear);
-  const accel = car.isPlayer ? 22 + (up.engine || 0) * 1.2 : 38, brakePow = 38 + (up.brakes || 0) * 4, dragK = car.isPlayer ? 0.22 : 0.10;
+  // Player top speed raised 62 -> 72 base: on smooth custom tracks the old
+  // spec (62 vs AI's 70 clamp, accel 22 vs 38, drag 0.22 vs 0.10) let the AI
+  // run away on every straight. Engine upgrades now close the rest of the gap.
+  const MAX_FWD = (car.isPlayer ? 72 + (up.engine || 0) * 2.5 : 84 * car.skill) * (1 - 0.10 * car.damage) * (1 - 0.05 * car.tyreWear);
+  const accel = car.isPlayer ? 30 + (up.engine || 0) * 1.2 : 36, brakePow = 38 + (up.brakes || 0) * 4, dragK = car.isPlayer ? 0.16 : 0.12;
   // slipstream: in the clean air behind another car, less drag, more thrust
   // (applies to NPCs too — drafting is how they hunt you down)
   car.slipstream = false;
@@ -1450,7 +1453,7 @@ function stepCar(car, dt, throttle, brake, steerInput, handbrake){
   if(handbrake) fwd -= fwd * 0.18 * dt; // gentler so drifts hold speed
   // off-road drag
   if(car.offroad) fwd -= fwd * 0.5 * dt; // grass slows you, but doesn't kill the run
-  fwd = clamp(fwd, -10, 70);
+  fwd = clamp(fwd, -10, 76);
   car.vx = fx*fwd + rx*lat;
   car.vz = fz*fwd + rz*lat;
   car.x += car.vx * dt; car.z += car.vz * dt;
