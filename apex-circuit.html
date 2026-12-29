@@ -553,7 +553,10 @@ function terrainHeight(x, z){
              + 2.2*Math.sin(x*0.023+4.1)*Math.sin(z*0.017+2.2)
              + 1.3*Math.sin(x*0.051+0.3)*Math.sin(z*0.043+5.0);
   const h = Math.max(0, base);
-  const corr = sstep(14, 38, distToTrack(x, z));            // 0 near the track, 1 far
+  // flat corridor must extend >1 vertex spacing (25 m) past the road edge
+  // (7 m) so linear interpolation between grid vertices can never lift
+  // terrain onto the asphalt: flat to 32 m, hills full by 60 m.
+  const corr = sstep(32, 60, distToTrack(x, z));
   const rad = 1 - sstep(620, 720, Math.hypot(x, z));        // fade out before the mountain ring
   return h * 1.7 * corr * rad;
 }
