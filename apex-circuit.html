@@ -154,7 +154,7 @@
   <div id="board" class="panel"><h3>Standings</h3><div id="boardRows"></div></div>
   <div id="camLabel"></div>
   <div id="minimapWrap" class="panel"><canvas id="minimap" width="168" height="168"></canvas></div>
-  <div id="speedPanel"><div id="speedNum">0</div><div class="unit">KM/H</div><div id="gearNum" style="font-size:20px;font-weight:800;font-style:italic;color:#ffcf3d;margin-top:4px">N</div><div id="gearBar"></div>
+  <div id="speedPanel"><div id="speedNum">0</div><div class="unit">MPH</div><div id="gearNum" style="font-size:20px;font-weight:800;font-style:italic;color:#ffcf3d;margin-top:4px">N</div><div id="gearBar"></div>
     <div id="tyrePanel">TYRE WEAR <span id="tyrePct">0%</span><div class="wearBar" id="tyreBar"><div></div></div>DAMAGE <span id="dmgPct">0%</span><div class="wearBar" id="dmgBar"><div></div></div><div id="pitHint" style="opacity:.75">T — pit stop (in window)</div></div></div>
   <div id="centerMsg"><div id="countdown"></div><div id="banner"></div></div>
   <div id="startLights"><div class="lightBall"></div><div class="lightBall"></div><div class="lightBall"></div><div class="lightBall"></div><div class="lightBall"></div></div>
@@ -2614,9 +2614,9 @@ function animate(){
           const rem = Math.max(0, 120 - raceTime);
           $('driftTimer').textContent = 'DRIFT ' + Math.floor(rem/60) + ':' + String(Math.floor(rem % 60)).padStart(2,'0');
         }
-        $('speedNum').textContent = Math.round(Math.abs(player.speed)*3.6);
+        $('speedNum').textContent = Math.round(Math.abs(player.speed)*2.23694);
         $('gearNum').textContent = Math.abs(player.speed) < 0.5 ? 'N' : (clamp(Math.floor(Math.abs(player.speed) / 10.3) + 1, 1, 6));
-        // speed lines overlay kicks in above 120 km/h
+        // speed lines overlay kicks in above ~74 mph (33 m/s)
         $('speedLines').classList.toggle('on', Math.abs(player.speed) > 33 && raceState === 'racing');
         $('slipTag').classList.toggle('on', !!(player.slipstream && raceState === 'racing'));
         $('lapNum').textContent = raceMode === 'freeRoam' ? 'FREE ROAM' : raceMode === 'drift' ? 'DRIFT SESSION' : `LAP ${Math.min(player.lap, lapsToWin)}/${lapsToWin}`;
